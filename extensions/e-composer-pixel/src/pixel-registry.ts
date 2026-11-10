@@ -1,9 +1,10 @@
+import { registerBxgyPixel } from "./bxgy-pixel";
 import { subscribeCroContext, type PixelApi } from "./core";
 import { registerFixedBundlePixel } from "./fixed-bundle-pixel";
 import { registerMixMatchPixel } from "./mix-match-pixel";
 import { registerVolumeDiscountPixel } from "./volume-discount-pixel";
 
-const registerFns = [registerFixedBundlePixel, registerMixMatchPixel, registerVolumeDiscountPixel];
+const registerFns = [registerFixedBundlePixel, registerMixMatchPixel, registerVolumeDiscountPixel, registerBxgyPixel];
 
 /**
  * Entry point the parent app's Web Pixel Extension (`e-composer-pixel/src/index.ts`)

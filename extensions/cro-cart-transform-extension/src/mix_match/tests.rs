@@ -254,6 +254,14 @@ fn presentment_currency_converts_campaign_amounts() {
 }
 
 #[test]
+fn an_amount_minimum_is_met_exactly_at_its_presentment_value() {
+    let mut input = make_input(json!({ "method": "percentage", "pct": 15, "minBasis": "amount", "minValue": 100 }));
+    input["presentmentCurrencyRate"] = json!("1.37");
+    input["cart"]["lines"][2]["cost"]["amountPerQuantity"]["amount"] = json!("107.00");
+    assert!(merged_price(&input).is_some());
+}
+
+#[test]
 fn absent_malformed_and_unknown_cro_metadata_produce_no_operations() {
     for value in [
         "",
@@ -385,6 +393,79 @@ fn groups_without_an_id_use_their_index_and_the_current_product_skips_membership
         json!(cro_data("campaign-1", "instance-1", "current-product", 1));
     input["cart"]["lines"][2]["merchandise"]["product"]["vendor"] = json!("Other");
     assert_eq!(merged_price(&input).as_deref(), Some("15.000000"));
+}
+
+#[test]
+fn a_second_current_product_line_fails_the_bundle() {
+    let mut input = make_input(percentage());
+    for index in [1, 2] {
+        input["cart"]["lines"][index]["croData"]["value"] =
+            json!(cro_data("campaign-1", "instance-1", "current-product", 1));
+    }
+    assert_no_operations(&input);
+}
+
+#[test]
+fn the_current_product_quantity_is_held_to_the_bundles_limit() {
+    let mut input = make_input(percentage());
+    input["cart"]["lines"][2]["croData"]["value"] =
+        json!(cro_data("campaign-1", "instance-1", "current-product", 2));
+    input["cart"]["lines"][2]["quantity"] = json!(2);
+    assert!(!run(&input).operations.is_empty());
+
+    bundle_config(&mut input)["maxCurrentQty"] = json!(2);
+    assert!(!run(&input).operations.is_empty());
+
+    bundle_config(&mut input)["maxCurrentQty"] = json!(1);
+    assert_no_operations(&input);
+}
+
+fn merges_with_current_product_scope(scope: Option<Value>) -> bool {
+    let mut input = make_input(percentage());
+    input["cart"]["lines"][2]["croData"]["value"] =
+        json!(cro_data("campaign-1", "instance-1", "current-product", 1));
+    input["cart"]["lines"][2]["merchandise"]["inCollections"] =
+        json!([{ "collectionId": "gid://shopify/Collection/7", "isMember": true }]);
+    input["cart"]["lines"][2]["merchandise"]["product"]["hasTags"] =
+        json!([{ "tag": "summer", "hasTag": true }, { "tag": "sale", "hasTag": false }]);
+    if let Some(scope) = scope {
+        bundle_config(&mut input)["currentProduct"] = scope;
+    }
+    !run(&input).operations.is_empty()
+}
+
+#[test]
+fn the_current_product_has_to_be_one_the_bundle_is_shown_on() {
+    assert!(merges_with_current_product_scope(None));
+    assert!(merges_with_current_product_scope(Some(json!({ "s": "all" }))));
+    assert!(!merges_with_current_product_scope(Some(json!({ "s": "none" }))));
+
+    assert!(merges_with_current_product_scope(Some(json!({ "s": "products", "p": ["3", "9"] }))));
+    assert!(!merges_with_current_product_scope(Some(json!({ "s": "products", "p": ["4"] }))));
+    assert!(!merges_with_current_product_scope(Some(json!({ "s": "products" }))));
+
+    assert!(merges_with_current_product_scope(Some(json!({ "s": "collections", "c": ["gid://shopify/Collection/7"] }))));
+    assert!(!merges_with_current_product_scope(Some(json!({ "s": "collections", "c": ["gid://shopify/Collection/8"] }))));
+    assert!(!merges_with_current_product_scope(Some(json!({
+        "s": "collections",
+        "c": ["gid://shopify/Collection/7"],
+        "k": [{ "f": "vendor", "o": "none_of", "v": ["Acme"] }],
+    }))));
+
+    assert!(merges_with_current_product_scope(Some(json!({
+        "s": "conditions",
+        "k": [{ "f": "vendor", "o": "any_of", "v": ["Acme"] }, { "f": "tag", "o": "all_of", "v": ["summer"] }],
+    }))));
+    assert!(!merges_with_current_product_scope(Some(json!({
+        "s": "conditions",
+        "k": [{ "f": "vendor", "o": "any_of", "v": ["Acme"] }, { "f": "tag", "o": "all_of", "v": ["summer", "sale"] }],
+    }))));
+    assert!(merges_with_current_product_scope(Some(json!({
+        "s": "conditions",
+        "l": "OR",
+        "k": [{ "f": "vendor", "o": "any_of", "v": ["Other"] }, { "f": "product_type", "o": "any_of", "v": ["Beauty"] }],
+    }))));
+    assert!(!merges_with_current_product_scope(Some(json!({ "s": "conditions" }))));
 }
 
 #[test]
@@ -567,5 +648,34 @@ fn campaign_disagreement_membership_group_gates_and_eligibility_fail_closed() {
         let mut input = make_input(percentage());
         mutate(&mut input);
         assert_no_operations(&input);
+    }
+}
+
+/// The function's side of the pricing parity check. The widget's side is
+/// `tests/share-extensions/mix-match/pricing-parity.test.ts`, run on the same
+/// cases. The cases hold the saved (widget) discount; the payload the server
+/// writes for the function renames the tier fields, as `functionDiscountOf` does.
+#[test]
+fn pricing_matches_the_widget_on_the_shared_cases() {
+    let cases: Vec<Value> = serde_json::from_str(include_str!("pricing_parity_cases.json")).unwrap();
+    for case in cases {
+        let name = case["name"].as_str().unwrap();
+        let mut discount = case["discount"].clone();
+        if let Some(tiers) = discount["tiers"].as_array() {
+            discount["tiers"] = tiers
+                .iter()
+                .map(|tier| json!({ "at": tier["threshold"], "t": tier["type"], "v": tier["value"] }))
+                .collect();
+        }
+        let line_cents: Vec<f64> = case["lineCents"].as_array().unwrap().iter().map(|cents| cents.as_f64().unwrap()).collect();
+
+        let mut input = make_input(discount);
+        input["presentmentCurrencyRate"] = json!(case["rate"].to_string());
+        input["cart"]["lines"] = line_cents.iter().enumerate().map(|(index, cents)| line(index, cents / 100.0)).collect();
+
+        let subtotal_cents: f64 = line_cents.iter().sum();
+        let expected_cents = case["expectedCents"].as_f64().unwrap();
+        let expected = (expected_cents > 0.0).then(|| format!("{:.6}", expected_cents / subtotal_cents * 100.0));
+        assert_eq!(merged_price(&input), expected, "{}", name);
     }
 }

@@ -57,8 +57,20 @@ const HTML_ESCAPES = {
   "'": "&#39;"
 };
 const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (ch) => HTML_ESCAPES[ch]);
+const formatWithEcomposer = (cents) => {
+  try {
+    return window.EComposer.formatMoney(cents);
+  } catch (error) {
+    console.error("[cro-hub] EComposer.formatMoney failed", error);
+    return null;
+  }
+};
 const formatMoney = (element, cents) => {
   if (typeof window?.CRO_HUB?.formatMoney === "function") return window.CRO_HUB.formatMoney(cents);
+  if (readEcBuilder(element) && typeof window?.EComposer?.formatMoney === "function") {
+    const formatted = formatWithEcomposer(cents);
+    if (formatted != null) return formatted;
+  }
   const amount = Number(cents) / 100;
   const currency = element.getAttribute("currency");
   if (currency) {

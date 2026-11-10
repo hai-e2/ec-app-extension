@@ -13,7 +13,6 @@ pub(super) enum Side {
 
 pub(super) struct Campaign<'a> {
     pub(super) config: &'a JsonValue,
-    pub(super) used_sets: i64,
     trigger_items_by_product: Option<HashMap<String, Vec<usize>>>,
     reward_items_by_product: Option<HashMap<String, Vec<usize>>>,
 }
@@ -41,7 +40,6 @@ impl<'a> BxgyState<'a> {
                     id,
                     Campaign {
                         config,
-                        used_sets: 0,
                         trigger_items_by_product: None,
                         reward_items_by_product: None,
                     },

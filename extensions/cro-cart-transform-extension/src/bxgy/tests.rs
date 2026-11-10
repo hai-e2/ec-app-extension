@@ -92,7 +92,6 @@ fn merge_into(target: &mut Value, overrides: Value) {
 fn offer(overrides: Value) -> Value {
     let mut value = json!({
         "id": "c1",
-        "repeatLimit": { "enabled": false, "max": 1 },
         "schedule": null,
         "parentProduct": { "variantId": 9001 },
         "trigger": { "type": "fixed", "items": [{ "productId": 1, "quantity": 1 }] },
@@ -381,31 +380,21 @@ fn a_mix_and_match_reward_discounts_only_the_cheapest_units_it_allows() {
 }
 
 #[test]
-fn a_bundle_raised_to_three_sets_keeps_the_same_percentage_and_a_repeat_limit_only_discounts_the_allowed_sets(
-) {
-    let tripled = || {
-        vec![
-            line(LineOptions {
-                quantity: 3,
-                qty: Some(1),
-                ..shirt_options()
-            }),
-            line(LineOptions {
-                quantity: 3,
-                qty: Some(1),
-                ..cap_options()
-            }),
-        ]
-    };
+fn a_bundle_raised_to_three_sets_keeps_the_same_percentage() {
+    let tripled = vec![
+        line(LineOptions {
+            quantity: 3,
+            qty: Some(1),
+            ..shirt_options()
+        }),
+        line(LineOptions {
+            quantity: 3,
+            qty: Some(1),
+            ..cap_options()
+        }),
+    ];
 
-    assert_eq!(percent_of(&run(&tripled())), vec!["8.333334"]);
-    assert_eq!(
-        percent_of(&run_offer(
-            &tripled(),
-            offer(json!({ "repeatLimit": { "enabled": true, "max": 2 } }))
-        )),
-        vec!["5.555556"]
-    );
+    assert_eq!(percent_of(&run(&tripled)), vec!["8.333334"]);
 }
 
 #[test]
@@ -432,33 +421,7 @@ fn a_bundle_raised_to_more_sets_merges_one_sets_quantity_of_each_line_so_the_par
 }
 
 #[test]
-fn a_bundle_raised_to_two_sets_in_the_cart_under_a_repeat_limit_of_one_only_discounts_one_set() {
-    let doubled = vec![
-        line(LineOptions {
-            quantity: 2,
-            qty: Some(1),
-            ..shirt_options()
-        }),
-        line(LineOptions {
-            quantity: 2,
-            qty: Some(1),
-            ..cap_options()
-        }),
-    ];
-    let result = run_offer(
-        &doubled,
-        offer(json!({ "repeatLimit": { "enabled": true, "max": 1 } })),
-    );
-
-    assert_eq!(
-        merges(&result)[0].cart_lines,
-        cart_lines_of(&doubled, &[1, 1])
-    );
-    assert_eq!(percent_of(&result), vec!["4.166667"]);
-}
-
-#[test]
-fn a_repeat_limit_of_one_leaves_the_second_bundle_of_the_offer_unmerged() {
+fn every_bundle_of_the_same_offer_merges_on_its_own() {
     let lines = vec![
         shirt(),
         cap(),
@@ -471,13 +434,8 @@ fn a_repeat_limit_of_one_leaves_the_second_bundle_of_the_offer_unmerged() {
             ..cap_options()
         }),
     ];
-    let result = run_offer(
-        &lines,
-        offer(json!({ "repeatLimit": { "enabled": true, "max": 1 } })),
-    );
 
-    assert_eq!(bundle_ids(&result), vec!["b1"]);
-    assert_eq!(run(&lines).operations.len(), 2);
+    assert_eq!(bundle_ids(&run(&lines)), vec!["b1", "b2"]);
 }
 
 #[test]
@@ -702,7 +660,7 @@ fn mix_and_match_lines_in_the_same_cart_are_left_to_their_own_handler() {
 }
 
 #[test]
-fn a_bundle_of_more_than_400_lines_is_left_at_full_price_while_one_of_400_still_merges() {
+fn a_bundle_of_more_than_100_lines_is_left_at_full_price_while_one_of_100_still_merges() {
     let bundle_of = |trigger_count: u64| {
         let mut lines: Vec<Value> = (0..trigger_count)
             .map(|index| line(line_options(1000 + index, 100 + index, 10.0)))
@@ -717,8 +675,8 @@ fn a_bundle_of_more_than_400_lines_is_left_at_full_price_while_one_of_400_still_
         )
     };
 
-    let (at_limit_lines, at_limit_campaign) = bundle_of(399);
-    let (over_limit_lines, over_limit_campaign) = bundle_of(400);
+    let (at_limit_lines, at_limit_campaign) = bundle_of(99);
+    let (over_limit_lines, over_limit_campaign) = bundle_of(100);
 
     assert_eq!(
         run_offer(&at_limit_lines, at_limit_campaign)
@@ -735,7 +693,7 @@ fn a_bundle_of_more_than_400_lines_is_left_at_full_price_while_one_of_400_still_
 }
 
 #[test]
-fn the_cart_processes_at_most_400_offer_lines_and_a_later_bundle_that_would_pass_the_budget_stays_at_full_price(
+fn the_cart_processes_at_most_100_offer_lines_and_a_later_bundle_that_would_pass_the_budget_stays_at_full_price(
 ) {
     let bundle_of = |bundle: &'static str, trigger_count: u64, first_product: u64| {
         let mut lines: Vec<Value> = (0..trigger_count)
@@ -752,15 +710,15 @@ fn the_cart_processes_at_most_400_offer_lines_and_a_later_bundle_that_would_pass
         }));
         lines
     };
-    let items: Vec<Value> = (0..400)
+    let items: Vec<Value> = (0..100)
         .map(|index| json!({ "productId": 200 + index, "quantity": 1 }))
         .collect();
     let campaign =
         || offer(json!({ "trigger": { "type": "mixMatch", "minQuantity": 1, "items": items } }));
 
-    let first = bundle_of("b1", 380, 200);
-    let fitting = bundle_of("b2", 18, 580);
-    let overflowing = bundle_of("b3", 19, 580);
+    let first = bundle_of("b1", 80, 200);
+    let fitting = bundle_of("b2", 18, 280);
+    let overflowing = bundle_of("b3", 19, 280);
 
     let with_fitting: Vec<Value> = first.iter().chain(fitting.iter()).cloned().collect();
     let with_overflowing: Vec<Value> = first.iter().chain(overflowing.iter()).cloned().collect();

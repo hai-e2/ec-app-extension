@@ -1,104 +1,142 @@
 <style>
-  .shopify-block:has(> cro-bxgy-bundle-widget) {
-    width: 100%;
-  }
+.shopify-block:has(> cro-bxgy-bundle-widget) {
+width: 100%;
+}
 </style>
 
 {%- assign bxgy_offers = shop.metafields.cro_hub.bxgy_campaigns.value -%}
 {%- assign bxgy_widgets = shop.metafields.cro_hub.bxgy_widgets.value -%}
-{%- assign storefront_access = shop.metafields.cro_hub.storefront_token.value -%}
-{%- assign storefront_token = null -%}
-{%- if storefront_access.token and storefront_access.scopes contains 'unauthenticated_read_product_inventory' -%}
-  {%- assign storefront_token = storefront_access.token -%}
-{%- endif -%}
+{%- assign bxgy_store_id = shop.metafields.cro_hub.store_id.value.storeId -%}
+{%- assign bxgy_analytics_enabled = shop.metafields.cro_hub.store_id.value.analyticsEnabled | default: false -%}
 {%- assign max_candidates = 3 -%}
 {%- assign candidate_count = 0 -%}
 {%- assign candidate_ids = '' -%}
+{%- assign bxgy_short_code = block.settings.short_code | strip | upcase -%}
+{%- assign bxgy_short_code_found = false -%}
+{%- assign bxgy_can_match = false -%}
+{%- if bxgy_short_code != blank or product -%}{%- assign bxgy_can_match = true -%}{%- endif -%}
 
-{%- if product and bxgy_offers -%}
-  {%- assign now_ts = 'now' | date: '%s' | plus: 0 -%}
+{%- if bxgy_offers and bxgy_can_match -%}
+{%- assign now_ts = 'now' | date: '%s' | plus: 0 -%}
 
-  {%- for offer in bxgy_offers -%}
-    {%- unless offer.parentProduct.variantId -%}{%- continue -%}{%- endunless -%}
+{%- for offer in bxgy_offers -%}
+{%- if bxgy_short_code != blank -%}
+{%- if offer.shortCode != bxgy_short_code -%}{%- continue -%}{%- endif -%}
+{%- assign bxgy_short_code_found = true -%}
+{%- endif -%}
 
-    {%- if offer.schedule.enabled -%}
-      {%- if offer.schedule.startTs -%}
-        {%- assign start_ts = offer.schedule.startTs | plus: 0 -%}
-        {%- if now_ts < start_ts -%}{%- continue -%}{%- endif -%}
-      {%- endif -%}
-      {%- if offer.schedule.endTs -%}
-        {%- assign end_ts = offer.schedule.endTs | plus: 0 -%}
-        {%- if now_ts > end_ts -%}{%- continue -%}{%- endif -%}
-      {%- endif -%}
-    {%- endif -%}
+{%- unless offer.parentProduct.variantId -%}{%- continue -%}{%- endunless -%}
 
-    {%- for trigger_item in offer.trigger.items -%}
-      {%- if trigger_item.id == product.id -%}
-        {%- assign candidate_count = candidate_count | plus: 1 -%}
-        {%- assign candidate_ids = candidate_ids | append: offer.id | append: ',' -%}
-        {%- break -%}
-      {%- endif -%}
-    {%- endfor -%}
+{%- if offer.schedule.enabled -%}
+{%- if offer.schedule.startTs -%}
+{%- assign start_ts = offer.schedule.startTs | plus: 0 -%}
+{%- if now_ts < start_ts -%}{%- continue -%}{%- endif -%}
+{%- endif -%}
+{%- if offer.schedule.endTs -%}
+{%- assign end_ts = offer.schedule.endTs | plus: 0 -%}
+{%- if now_ts > end_ts -%}{%- continue -%}{%- endif -%}
+{%- endif -%}
+{%- endif -%}
 
-    {%- if candidate_count >= max_candidates -%}{%- break -%}{%- endif -%}
-  {%- endfor -%}
+{%- if bxgy_short_code != blank -%}
+{%- assign candidate_count = 1 -%}
+{%- assign candidate_ids = offer.id | append: ',' -%}
+{%- break -%}
+{%- endif -%}
+
+{%- for trigger_item in offer.trigger.items -%}
+{%- if trigger_item.id == product.id -%}
+{%- assign candidate_count = candidate_count | plus: 1 -%}
+{%- assign candidate_ids = candidate_ids | append: offer.id | append: ',' -%}
+{%- break -%}
+{%- endif -%}
+{%- endfor -%}
+
+{%- if candidate_count >= max_candidates -%}{%- break -%}{%- endif -%}
+{%- endfor -%}
 {%- endif -%}
 
 {%- assign candidate_id_list = candidate_ids | split: ',' -%}
 
+{%- assign bxgy_editor_notice = blank -%}
+{%- if request.design_mode and candidate_count == 0 -%}
+{%- if bxgy_short_code != blank and bxgy_short_code_found -%}
+{%- assign bxgy_editor_notice = 'The offer with short code ' | append: bxgy_short_code | append: ' is outside its schedule or not ready yet, so it is hidden.' -%}
+{%- elsif bxgy_short_code != blank -%}
+{%- assign bxgy_editor_notice = 'No active offer has the short code ' | append: bxgy_short_code | append: '. Check the code, or activate the offer in Buy X Get Y.' -%}
+{%- elsif product == blank -%}
+{%- assign bxgy_editor_notice = "Enter an offer's short code in this block's settings to show it on this page." -%}
+{%- endif -%}
+{%- if bxgy_editor_notice -%}
+<div style="display:block;padding:8px;border:1px dashed #91d0ff;border-radius:8px;color:#00527c;font-family:Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif">
+<span style="display:block;font-size:13px;font-weight:650;line-height:20px">Buy X Get Y</span>
+<p style="margin:4px 0 0;font-size:12px;font-weight:450;line-height:16px;text-align:start">{{ bxgy_editor_notice | escape }}</p>
+</div>
+{%- endif -%}
+{%- endif -%}
+
 <cro-bxgy-bundle-widget
-  is-builder-mode="{{ EComBuilderMode | json }}"
-  widget-id="{{ block.id }}"
+is-builder-mode="{{ EComBuilderMode | json }}"
+widget-id="{{ block.id }}"
+store-id="{{ bxgy_store_id | escape }}"
+analytics-enabled="{{ bxgy_analytics_enabled | escape}}"
+shop-currency="{{ shop.currency }}"
 ></cro-bxgy-bundle-widget>
 
 <script type="application/json" data-id="{{ block.id }}">
-  {
-    "widgetId": {{ block.id | json }},
-    "productId": {{ product.id | json }},
-    "moneyFormat": {{ shop.money_format | json }},
-    "designMode": {{ request.design_mode | json }},
-    "storefrontToken": {{ storefront_token | json }},
-    "candidates": [
-      {%- for candidate_id in candidate_id_list -%}
-        {%- for offer in bxgy_offers -%}
-          {%- if offer.id == candidate_id -%}
-            {%- assign widget_config = bxgy_widgets[offer.id] -%}
-            {
-              "campaign": {{ offer | json }},
-              "settings": {%- if widget_config.settings -%}{{ widget_config.settings | json }}{%- else -%}{}{%- endif -%},
-              "styles": {%- if widget_config.styles -%}{{ widget_config.styles | json }}{%- else -%}{}{%- endif -%}
-            }
-            {%- break -%}
-          {%- endif -%}
-        {%- endfor -%}
-        {%- unless forloop.last -%},{%- endunless -%}
-      {%- endfor -%}
-    ]
-  }
+{
+"widgetId": {{ block.id | json }},
+"productId": {%- if product -%}{{ product.id | json }}{%- else -%}null{%- endif -%},
+"moneyFormat": {{ shop.money_format | json }},
+"designMode": {{ request.design_mode | json }},
+"candidates": [
+{%- for candidate_id in candidate_id_list -%}
+{%- for offer in bxgy_offers -%}
+{%- if offer.id == candidate_id -%}
+{%- assign widget_config = bxgy_widgets[offer.id] -%}
+{
+"campaign": {{ offer | json }},
+"settings": {%- if widget_config.settings -%}{{ widget_config.settings | json }}{%- else -%}{}{%- endif -%},
+"styles": {%- if widget_config.styles -%}{{ widget_config.styles | json }}{%- else -%}{}{%- endif -%}
+}
+{%- break -%}
+{%- endif -%}
+{%- endfor -%}
+{%- unless forloop.last -%},{%- endunless -%}
+{%- endfor -%}
+]
+}
 </script>
 
 {%- unless EComBuilderMode -%}
-  {%- render 'cro-localization' -%}
-  <script>
-    if (!window.CRO_BXGY_WIDGET_LOADED) {
-      window.CRO_BXGY_WIDGET_LOADED = true;
-      var loadWidget = function () {
-        var script = document.createElement('script');
-        script.src = "{{ 'CroBxgyBundleWidget.js' | asset_url }}";
-        script.type = 'module';
-        document.head.appendChild(script);
-      };
-      if (window.CRO_HUB || document.readyState !== 'loading') loadWidget();
-      else document.addEventListener('DOMContentLoaded', loadWidget, { once: true });
-    }
-  </script>
+{%- render 'cro-localization' -%}
+<script>
+if (!window.CRO_BXGY_WIDGET_LOADED) {
+window.CRO_BXGY_WIDGET_LOADED = true;
+var loadWidget = function () {
+var script = document.createElement('script');
+script.src = "{{ 'CroBxgyBundleWidget.js' | asset_url }}";
+script.type = 'module';
+document.head.appendChild(script);
+};
+if (window.CRO_HUB || document.readyState !== 'loading') loadWidget();
+else document.addEventListener('DOMContentLoaded', loadWidget, { once: true });
+}
+</script>
 {%- endunless -%}
 
 {% schema %}
 {
-  "name": "CRO BXGY / Gift",
-  "target": "section",
-  "javascript": "cro-helper.js",
-  "templates": ["product"]
+"name": "Buy X Get Y",
+"target": "section",
+"javascript": "cro-helper.js",
+"settings": [
+{
+"type": "text",
+"id": "short_code",
+"label": "Short code (optional)",
+"info": "Show one specific offer on any page. Copy the code from the offer in Buy X Get Y. Leave empty on product pages to show the offer that matches the product."
+}
+]
 }
 {% endschema %}

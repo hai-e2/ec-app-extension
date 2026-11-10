@@ -165,15 +165,6 @@ pub(super) fn discount_cents_per_set(
     }
 }
 
-pub(super) fn allowed_sets(config: Option<&JsonValue>, used_sets: i64, multiplier: i64) -> i64 {
-    let repeat_limit = get(config, "repeatLimit");
-    if !matches!(get(repeat_limit, "enabled"), Some(JsonValue::Boolean(true))) {
-        return multiplier;
-    }
-    let remaining = positive_integer(get(repeat_limit, "max")) - used_sets;
-    multiplier.min(remaining).max(0)
-}
-
 pub(super) fn percentage_decrease(subtotal_cents: f64, discount_cents: f64) -> f64 {
     if subtotal_cents <= 0.0 || discount_cents <= 0.0 {
         return 0.0;

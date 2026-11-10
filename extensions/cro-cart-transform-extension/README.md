@@ -46,13 +46,13 @@ cro-cart-transform-extension/
     ├── bxgy/
     │   ├── mod.rs                # read_line, run
     │   ├── campaign.rs           # index metafield bxgyRules, item theo product, lịch
-    │   ├── pricing.rs            # trigger, reward, discount, repeat limit, phần trăm
+    │   ├── pricing.rs            # trigger, reward, discount, phần trăm
     │   └── tests.rs              # test hành vi (cargo test)
     └── mix_match/
         ├── mod.rs                # read_line, run: gom line của một instance, per-set quantity, linesMerge
         ├── campaign.rs           # index metafield mixMatchRules, id theo đuôi số, lịch (fail closed), group id
         ├── eligibility.rs        # khách: logged_in / new / tagged, quốc gia — chỉ đọc khi tìm thấy campaign
-        ├── membership.rs         # line thuộc group (product/collection/vendor/product_type/tag), quà tặng, Min/Max
+        ├── membership.rs         # line thuộc group (product/collection/vendor/product_type/tag), quà tặng, current product (1 dòng + `currentProduct`), Min/Max
         ├── pricing.rs            # 6 cách giảm giá → một phần trăm của subtotal
         └── tests.rs
 ```

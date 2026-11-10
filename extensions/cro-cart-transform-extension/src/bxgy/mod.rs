@@ -14,12 +14,11 @@ use crate::schema;
 use crate::schema::cart_transform_run::cart_transform_run_input::cart::Lines;
 use campaign::{to_numeric_id, within_schedule};
 use pricing::{
-    allowed_sets, discount_cents_per_set, percentage_decrease, reward_cents_per_set,
-    trigger_qualifies,
+    discount_cents_per_set, percentage_decrease, reward_cents_per_set, trigger_qualifies,
 };
 
 pub const TYPE: &str = "bxgy";
-const CART_LINE_BUDGET: usize = 400;
+const CART_LINE_BUDGET: usize = 100;
 const VARIANT_GID_PREFIX: &str = "gid://shopify/ProductVariant/";
 
 pub struct BxgyLine {
@@ -171,16 +170,9 @@ pub fn run(
         return None;
     }
 
-    let sets = allowed_sets(config, campaign.used_sets, multiplier);
-    if sets <= 0 {
-        return None;
-    }
-
     let discount_per_set = discount_cents_per_set(get(reward, "discountOffer"), reward_cents, rate);
-    let discount_cents = discount_per_set * sets as f64;
+    let discount_cents = discount_per_set * multiplier as f64;
     let percent = percentage_decrease(subtotal_cents, discount_cents);
-
-    campaign.used_sets += sets;
 
     let cart_lines = facts
         .iter()

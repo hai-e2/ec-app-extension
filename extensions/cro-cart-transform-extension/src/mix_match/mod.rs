@@ -14,7 +14,7 @@ mod tests;
 pub use campaign::MixMatchState;
 
 use crate::cart_transform_run::RunContext;
-use crate::common::js_value::{get, get_json, js_round, json_to_number, json_to_text_or_empty};
+use crate::common::js_value::{get, get_json, js_round, json_to_number, json_to_text_or_empty, to_number};
 use crate::common::line::{bundle_multiplier, mergeable_variant};
 use crate::schema;
 use crate::schema::cart_transform_run::cart_transform_run_input::cart::lines::merchandise::ProductVariant;
@@ -126,7 +126,15 @@ pub fn run(
 
     let groups = index_groups(config);
     let discount = get(config, "discount");
-    if !membership::every_line_belongs(&facts, &groups, discount) {
+    let max_current_quantity = to_number(get(config, "maxCurrentQty"));
+    let max_current_product_quantity = (max_current_quantity >= 1.0).then(|| max_current_quantity.floor() as i64);
+    if !membership::every_line_belongs(
+        &facts,
+        &groups,
+        discount,
+        max_current_product_quantity,
+        get(config, "currentProduct"),
+    ) {
         return None;
     }
     if !membership::groups_within_limits(&totals, &groups) {

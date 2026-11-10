@@ -21,6 +21,7 @@ import type { CroGroup, PixelApi, TrackedLine } from "./core";
 // `ext` still arrive this way, and Mix & Match is the only extension that ever
 // wrote `_cro_data` without it.
 const FALLBACK_EXTENSION_TYPE = "cro_mix_match";
+const MIX_MATCH_LINE_TYPE = "mixMatch";
 
 type CroLineAttribution = { extensionType: string | null; ruleId: string; ruleName?: string };
 
@@ -41,8 +42,11 @@ const parseCroAttribution = (line: any): CroLineAttribution | null => {
     const raw = properties.get("_cro_data") as string | undefined;
     if (!raw) return null;
     try {
-        const parsed = JSON.parse(raw) as { campaign?: string; ext?: string; name?: string };
+        const parsed = JSON.parse(raw) as { type?: string; campaign?: string; ext?: string; name?: string };
         if (!parsed.campaign) return null;
+        // BXGY writes `_cro_data` too (`type: "bxgy"`), and its older lines carry
+        // no `ext` — without this they fell through to the Mix & Match fallback.
+        if (!parsed.ext && parsed.type && parsed.type !== MIX_MATCH_LINE_TYPE) return null;
         return { extensionType: parsed.ext ?? null, ruleId: parsed.campaign, ruleName: parsed.name };
     } catch {
         return null;

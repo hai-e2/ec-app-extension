@@ -3,22 +3,36 @@
     console.warn("[cro-hub locale] window.CRO_HUB already exists, skipping reinit", window.CRO_HUB);
     return;
   }
+  var hostMoney = function() {
+    var candidates = [window.EComposer, window.EComRise];
+    for (var index = 0; index < candidates.length; index++) {
+      if (candidates[index] && typeof candidates[index].formatMoney === "function") return candidates[index];
+    }
+    return null;
+  };
   var activeMoneyFormat = function() {
-    var host = window.EComposer || {};
+    var host = hostMoney() || window.EComposer || window.EComRise || {};
     return (host.currencyCodeEnabled ? host.money_with_currency_format : host.money_format) || "";
   };
   var formatMoney = function(amount) {
-    if (!window.EComposer || typeof window.EComposer.formatMoney !== "function") return amount;
+    var host = hostMoney();
+    if (!host) return amount;
     try {
-      return window.EComposer.formatMoney(amount);
+      return host.formatMoney(amount);
     } catch (err) {
-      console.error("[cro-hub locale] EComposer.formatMoney failed", err);
+      console.error("[cro-hub locale] host formatMoney failed", err);
       return amount;
     }
   };
   window.CRO_HUB = {
     currentLocale: window.Shopify && window.Shopify.locale || "en",
     formatMoney,
+    /* Whether the parent app's embed has published its formatter yet — a
+       widget that cannot price without it checks this instead of naming a
+       host global. */
+    get hasHostFormatter() {
+      return hostMoney() !== null;
+    },
     /* Shop currency → active presentment currency. Widgets need it because
        merchant-configured money (a bundle price, a "spend $50" threshold)
        is stored in the shop currency while everything they price a cart
@@ -38,4 +52,20 @@
       return /no_decimals/.test(activeMoneyFormat()) ? 0 : 2;
     }
   };
+})();
+(function() {
+  var requested = {};
+  var loadWidgets = function() {
+    document.querySelectorAll("[data-widget-src]").forEach(function(element) {
+      var src = element.getAttribute("data-widget-src");
+      if (!src || requested[src]) return;
+      requested[src] = true;
+      var script = document.createElement("script");
+      script.type = "module";
+      script.src = src;
+      document.head.appendChild(script);
+    });
+  };
+  loadWidgets();
+  document.addEventListener("shopify:section:load", loadWidgets);
 })();
